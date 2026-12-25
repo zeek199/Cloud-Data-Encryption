@@ -12,15 +12,19 @@ A web app that encrypts files with AES-256-GCM before they reach cloud storage, 
 
 1. [Project overview and objectives](#project-overview-and-objectives)
 2. [Features](#features)
-3. [Technologies used](#technologies-used)
-4. [Installation and setup](#installation-and-setup)
-5. [Usage and screenshots](#usage-and-screenshots)
-6. [System workflow and architecture](#system-workflow-and-architecture)
-7. [Testing and results](#testing-and-results)
-8. [Challenges](#challenges)
-9. [Limitations and future improvements](#limitations-and-future-improvements)
-10. [Conclusion](#conclusion)
-11. [References](#references)
+3. [Security concepts](#security-concepts)
+4. [Methodology](#methodology)
+5. [Tools and technologies used](#tools-and-technologies-used)
+6. [Installation and setup](#installation-and-setup)
+7. [Usage and screenshots](#usage-and-screenshots)
+8. [System workflow and architecture](#system-workflow-and-architecture)
+9. [Implementation](#implementation)
+10. [Testing and results](#testing-and-results)
+11. [Findings](#findings)
+12. [Challenges](#challenges)
+13. [Limitations and future improvements](#limitations-and-future-improvements)
+14. [Conclusion](#conclusion)
+15. [References](#references)
 
 ## Project overview and objectives
 
@@ -48,7 +52,50 @@ The objectives were to:
 - Docker image, with steps for Google Cloud Run
 - Interactive API documentation at `/docs`
 
-## Technologies used
+## Security concepts
+
+**Confidentiality.** Only someone with the key should be able to read a file. The app uses AES-256, a symmetric cipher: the same 256-bit key encrypts and decrypts.
+
+**Integrity and authenticity.** Encryption alone does not show whether data was altered. Galois/Counter Mode (GCM) is *authenticated* encryption: it also produces a 128-bit tag. If one bit of the ciphertext or the tag changes, the check fails and nothing is returned.
+
+**Initialization vector (IV).** GCM needs an IV that is never repeated with the same key. The app creates a random 96-bit IV for every encryption, so uploading the same file twice gives two different ciphertexts.
+
+**Envelope encryption.** Two kinds of key are used:
+
+| Key | Protects | Where it is kept |
+|---|---|---|
+| Data encryption key (DEK), one per file | The file and its name | Beside the file, but only in encrypted form |
+| Master key, or key encryption key (KEK) | The data keys | In `.env` or Secret Manager, never in storage |
+
+Someone who learns one data key can read one file only. Someone who copies the whole storage can read none.
+
+**Associated data.** GCM can also authenticate information that stays readable. Each tag covers the file's id, size and upload time, so these cannot be edited or moved to another file unnoticed.
+
+**Threats considered**
+
+| Threat | Protection |
+|---|---|
+| Storage is leaked, copied or misconfigured | Files and names are encrypted, and the master key is not there |
+| A stored file or its metadata is altered | The tag check fails and the download is refused |
+| Two stored files are swapped | Each tag is tied to the file's id |
+| Plaintext is left on the server's disk | Uploads are processed in memory only |
+| A crafted id is used to reach other files on the server | Ids must be exactly 32 hexadecimal characters |
+| Someone reaches the app itself | **Not covered:** the app has no login, so it must be kept private |
+| The server is taken over | **Not covered:** the server holds the master key in memory |
+
+## Methodology
+
+The project went through these stages:
+
+1. **Requirements.** The encryption method, key and IV sizes, 50 MB limit, storage options and tamper response were fixed before coding started.
+2. **Platform check.** Google Cloud Run's limits were compared with the requirements. This showed that HTTP/2 was needed for files over 32 MB, which decided the choice of server.
+3. **Design.** Encryption, storage, upload handling and web routes were separated into modules, so that each could be tested or replaced alone.
+4. **Implementation.** The encryption module, both storage options, the API and the dashboard were built.
+5. **Security testing.** Stored files and metadata were deliberately altered, shortened, swapped and opened with the wrong key, to confirm that each case is refused.
+6. **System testing.** The app was checked in a browser and in Docker, against a storage emulator, and with files up to the size limit.
+7. **Measurement.** Encryption and decryption were timed at three file sizes, taking the median of 10 runs.
+
+## Tools and technologies used
 
 | Area | Technology | Why |
 |---|---|---|
@@ -211,6 +258,8 @@ Each file becomes two objects:
 
 Only the size and upload time are readable. They are not secret, but they are authenticated: each tag also covers the file's id, size and upload time. Editing them, or swapping two stored files, makes the check fail.
 
+## Implementation
+
 **Project structure**
 
 ```
@@ -225,6 +274,27 @@ tests/test_app.py
 docs/             deployment guide, screenshots and demo video
 Dockerfile
 ```
+
+**Encryption (`crypto.py`).** For each upload, a new data key encrypts the file and its name, and the master key then encrypts the data key:
+
+```python
+dek = os.urandom(KEY_LEN)
+ciphertext, content_box = _seal(dek, plaintext, aad("content"))
+name_ct, name_box = _seal(dek, name.encode(), aad("name"))
+wrapped, dek_box = _seal(self._kek, dek, aad("dek"))
+```
+
+`_seal` creates a random IV and calls AES-256-GCM from the `cryptography` library. No encryption algorithm was written from scratch. The associated data also names the purpose ("content", "name" or "dek"), so one encrypted part cannot be passed off as another.
+
+**Uploads (`uploads.py`).** The file is read into memory and counted as it arrives. An upload that goes over the limit is stopped with a `413` error.
+
+**Downloads (`api.py`).** The whole file is decrypted and checked before the first byte is sent. If any check fails, the only reply is a `403` error.
+
+**Storage (`storage.py`).** Both backends offer the same four operations and receive only encrypted data. The metadata is written last, so an interrupted upload is never listed.
+
+**Web security (`api.py`).** Responses carry a Content Security Policy that limits the dashboard to its own scripts and styles, and headers that prevent framing, content-type guessing and caching. The page inserts file names as plain text, so a file name cannot run code.
+
+**Settings (`main.py`).** The app refuses to start without a valid 256-bit master key.
 
 ## Testing and results
 
@@ -272,6 +342,15 @@ This runs 40 tests and skips the 5 bucket tests. To include those, start the emu
 docker run -d -p 4443:4443 fsouza/fake-gcs-server -scheme http -public-host localhost:4443
 STORAGE_EMULATOR_HOST=http://localhost:4443 GOOGLE_CLOUD_PROJECT=test python -m pytest
 ```
+
+## Findings
+
+- **Tampering was always detected.** Every altered, shortened, extended or swapped file in the tests was refused, including changes to a single byte, and no file data was returned.
+- **Strong encryption cost little time.** A 50 MB file took about 51 ms to encrypt and 43 ms to decrypt on the test machine.
+- **Storage reveals little.** Neither file contents nor names appeared in the stored data. The size, upload time and number of files remain visible.
+- **A framework default can undo a security goal.** With FastAPI's standard upload setting, the "no plaintext on disk" test failed. The app was safe only after that setting was changed.
+- **Changed contents are noticed on download, not before.** The file list checks only the metadata, so a file with altered contents looks normal until someone downloads it.
+- **Access control is now the weakest point.** The stored data is protected, but anyone who can reach the app can have files decrypted for them.
 
 ## Challenges
 
