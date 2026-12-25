@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cloud data encryption</title>
+  <link rel="icon" href="/static/icon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <h1>Cloud data encryption</h1>
+    <p class="lede">Files are encrypted with AES-256-GCM in memory before they are stored. Each file has its own key.</p>
+
+    <label class="drop" id="drop">
+      <input type="file" id="picker">
+      <strong>Choose a file</strong>
+      <span>or drop it here, up to 50 MB</span>
+    </label>
+    <p id="status" role="status"></p>
+
+    <dl class="latency">
+      <div><dt>Encryption</dt><dd id="encrypt">–</dd></div>
+      <div><dt>Decryption</dt><dd id="decrypt">–</dd></div>
+      <div><dt>Storage</dt><dd id="storage">–</dd></div>
+    </dl>
+
+    <h2>Stored files</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Name</th><th class="num">Size</th><th>Uploaded</th><th></th></tr></thead>
+        <tbody id="files"></tbody>
+      </table>
+    </div>
+    <p id="empty" hidden>No files yet.</p>
+  </main>
+  <script src="/static/app.js" type="module"></script>
+</body>
+</html>

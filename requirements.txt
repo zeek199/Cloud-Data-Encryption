@@ -1,0 +1,7 @@
+cryptography==51.0.1
+fastapi==0.168.4
+google-cloud-storage==3.18.2
+hypercorn==0.18.0
+python-dotenv==1.2.4
+python-multipart==0.0.37
+starlette==1.11.2

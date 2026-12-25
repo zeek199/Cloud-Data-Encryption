@@ -1,0 +1,48 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f7f6, #141816);
+  --panel: light-dark(#ffffff, #1d2320);
+  --text: light-dark(#18201c, #e8edea);
+  --muted: light-dark(#59645e, #9aa69f);
+  --line: light-dark(#d9dfdb, #333c37);
+  --accent: light-dark(#0b6b4b, #5cc99c);
+  --on-accent: light-dark(#ffffff, #0d1a14);
+  --bad: light-dark(#a92c1c, #ff9a87);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 48px 20px; }
+h1 { margin: 0; font-size: 28px; line-height: 1.2; }
+h2 { margin: 40px 0 8px; font-size: 18px; }
+.lede { margin: 8px 0 28px; color: var(--muted); }
+
+.drop {
+  display: grid; justify-items: center; padding: 36px 16px; cursor: pointer;
+  border: 2px dashed var(--line); border-radius: 10px; background: var(--panel);
+}
+.drop:hover, .drop.over, .drop:focus-within { border-color: var(--accent); }
+.drop strong { color: var(--accent); }
+.drop span { color: var(--muted); }
+.drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#status { min-height: 1.5em; margin: 12px 0; overflow-wrap: anywhere; }
+.bad { color: var(--bad); }
+
+.latency { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; border-block: 1px solid var(--line); }
+.latency div { padding: 14px 0; }
+dt { color: var(--muted); font-size: 14px; }
+dd { margin: 0; font-size: 22px; font-variant-numeric: tabular-nums; }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { color: var(--muted); font-size: 14px; font-weight: 500; text-align: left; }
+th, td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); }
+td { white-space: nowrap; }
+td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: 140px; }
+.num { text-align: right; padding-right: 24px; font-variant-numeric: tabular-nums; }
+td:last-child { text-align: right; padding-right: 0; }
+button { padding: 6px 14px; border: 0; border-radius: 6px; background: var(--accent); color: var(--on-accent); font: inherit; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+@media (max-width: 480px) { dd { font-size: 18px; } }
+@media (max-width: 560px) { th:nth-child(3), td:nth-child(3) { display: none; } }
